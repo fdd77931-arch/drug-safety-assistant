@@ -1,4 +1,4 @@
-import {BrowserSearch} from './retrieval.mjs';
+import {BrowserSearch,excerpt} from './retrieval.mjs';
 let loading;
 const base=new URL('../',import.meta.url);
 function load() {
@@ -33,12 +33,20 @@ export async function ask(payload,onEvent,signal) {
   onEvent({stage:'complete',result:{...retrieval,answer_status:'not_configured',claims:[],model_supplement:null,limitations:['文献检索可用，回答服务尚未连接。'],request_seconds:Number(((performance.now()-started)/1000).toFixed(2))}});
   return;
  }
- onEvent({stage:'generating',message:'已检索到 '+retrieval.results.length+' 个候选片段，正在整理回答并核对引用'});
+ onEvent({stage:'generating',message:'正在按问题含义检索文献，再整理回答并核对引用'});
  let data;
  try {
- const r=await fetch(endpoint+'/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,chunk_ids:retrieval.results.map(h=>h.chunk_id),corpus_version:corpus.version}),signal});
+ const r=await fetch(endpoint+'/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,hybrid:true,chunk_ids:retrieval.results.map(h=>h.chunk_id),corpus_version:corpus.version}),signal});
  try{data=await r.json()}catch{throw Error('回答服务未返回有效内容，请稍后重试。')}
  if(!r.ok)throw Error(typeof data.detail==='string'?data.detail:'回答服务暂时不可用，请稍后重试。');
+ if(Array.isArray(data.selected_ids)) {
+  const chunks=new Map(corpus.chunks.map(h=>[h.chunk_id,h]));
+  retrieval.results=data.selected_ids.map((id,i)=>{
+   const h=chunks.get(id);
+   if(!h)throw Error('文献库已更新，请刷新页面。');
+   return {...h,evidence_id:'S'+(i+1),rerank_window:{text:excerpt(h.text,payload.question,search.aliases)},source:{pdf_endpoint:'corpus/pdfs/'+h.metadata.document_id+'.pdf'}};
+  });
+ }
  } catch(e) { data={claims:[],model_supplement:null,answer_status:'unavailable',limitations:[e.name==='TimeoutError'?'回答超时；文献检索结果仍可查看。':(e.message||'回答服务暂时不可用。')]}; }
  onEvent({stage:'complete',result:{...retrieval,...data,request_seconds:Number(((performance.now()-started)/1000).toFixed(2))}});
 }
