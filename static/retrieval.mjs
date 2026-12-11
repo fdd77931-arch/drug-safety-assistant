@@ -64,17 +64,27 @@ export function resolveTopic(question, drugs, aliases, previous) {
  const normalize = text => text.toLowerCase().replace(/[－‐‑–-]/g,'');
  const mentions = value => normalize(question).includes(normalize(value));
  let matched = drugs.filter(d => [d.name,d.generic,...d.aliases].some(mentions));
- if (!named.length && !matched.length) matched = drugs.filter(d =>
+ const explicitDrug = named.length || matched.length;
+ const sameDrug = previous && (
+   named.some(name => previous.named?.includes(name)) ||
+   matched.some(drug => previous.matched.some(prior => prior.id === drug.id))
+ );
+ const refersBack = /它|该药|这种|这些|上述|上面|前者|后者|其中|刚才|上次|那|呢|再讲|继续|详细|具体|依据|出处|哪些研究|有何证据|发生率|监测|解释一下|通俗|简单点|总结|展开|为什么|怎么办|严重吗|第二[点条]|第一[点条]/.test(question);
+ const follow = previous && (sameDrug || (!explicitDrug && refersBack));
+ if (follow && !explicitDrug) matched = previous.matched;
+ else if (!explicitDrug) matched = drugs.filter(d =>
    [...d.conditions,...d.targets].some(mentions) ||
    (d.targets.includes('GLP-1R') && /glp[- ]?1/i.test(question)));
- const follow = previous && !matched.length && !named.length &&
-   /它|该药|这种|这些|上述|上面|前者|后者|其中|刚才|上次|那|呢|再讲|继续|详细|具体|依据|出处|哪些研究|有何证据|发生率|怎么监测|如何监测/.test(question);
- if (follow) matched = previous.matched;
  const broadClass = /类药物|抑制剂|激动剂|抗体偶联药物/.test(question) && !named.length;
  const names = broadClass ? [] : matched.map(d => d.generic);
- const context = follow ? '上轮问题：'+previous.question.slice(0,250)+'。已讨论：'+previous.summary.slice(0,320)+'。' : '';
- const resolved = question + (names.length ? '（目录匹配：'+names.join('、')+'）' : '');
- return {matched,question,query:resolved + (follow ? ' '+previous.searchTerms : ''),
-   searchTerms:[...new Set([...names,...named,...(follow ? previous.searchTerms.split(' ') : []),...terms(question,aliases).events])].join(' '),
-   prompt:(context+'本轮问题：'+resolved+'。请简明回答，直接回应本轮问题。').slice(0,2000)};
+ const currentEvents = terms(question,aliases).events;
+ const events = currentEvents.length || !follow || (explicitDrug && !refersBack) ? currentEvents : previous.events;
+ const drugTerms = explicitDrug || !follow ? [...new Set([...names,...named].map(name => name.toLowerCase()))] : previous.drugTerms;
+ const searchTerms = [...drugTerms,...events].join(' ');
+ const history = follow ? [...previous.history, {question:previous.question, answer:previous.summary}].slice(-3) : [];
+ const context = history.map(turn => turn.question.slice(0,120)+' → '+turn.answer.slice(0,220)).join('\n');
+ const instruction = '先直接回答，再按需要解释证据和不确定性。历史回答仅用于理解追问，本轮引用须来自本轮证据。';
+ const extra = [instruction,searchTerms && '检索主题：'+searchTerms,context && '近期对话：\n'+context].filter(Boolean).join('\n');
+ return {matched,named,question,events,drugTerms,history,searchTerms,query:question+' '+searchTerms,
+   prompt:(question+'\n'+extra).slice(0,2000)};
 }

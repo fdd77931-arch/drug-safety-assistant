@@ -102,7 +102,7 @@ function updateProgress(turn, event) {
 }
 function show(data, turn, topic) {
   turn.querySelector('.progress-panel')?.remove();
-  turn.querySelector('.assistant-heading small').textContent = data.cached ? '已复用回答' : '回答完成';
+  turn.querySelector('.assistant-heading small').textContent = ['unavailable','not_configured'].includes(data.answer_status) ? '仅完成文献检索' : data.cached ? '已复用回答' : '回答完成';
   const content = node('div', undefined, 'answer-content');
   const claims = data.claims || [], results = data.results || [];
   const cited = new Set(claims.flatMap(c => c.citations));
@@ -130,7 +130,7 @@ function show(data, turn, topic) {
     }
   }
   if (!claims.length && !data.model_supplement?.text) {
-    content.append(node('p', data.answer_status === 'not_configured' ? '回答服务暂未配置，可先查看检索文献。' : '当前证据不足以形成可靠回答，请尝试补充药物名称或具体不良事件。', 'claim'));
+    content.append(node('p', data.answer_status === 'unavailable' ? '本轮未收到模型回答，可先查看下方文献。' : data.answer_status === 'not_configured' ? '回答服务暂未配置，可先查看检索文献。' : '当前证据不足以形成可靠回答，请尝试补充药物名称或具体不良事件。', 'claim'));
   }
   const notes = [...(data.limitations || [])];
   if (data.model_supplement?.text) notes.push('“知识补充”来自模型一般知识，未经当前文献库核验。');
@@ -189,7 +189,7 @@ function show(data, turn, topic) {
     content.append(refs);
   }
   const answer=[...content.querySelectorAll('.claim,.knowledge-inline,.answer-caveat,.catalog-summary')].map(p=>Array.from(p.childNodes,n=>n.classList?.contains('cite')?' ['+n.textContent+']':n.textContent).join('')).join('\n');
-  if (claims.length || data.model_supplement?.text || topic.matched.length) previous={...topic,summary:answer};
+  if (topic.history && (claims.length || data.model_supplement?.text)) previous={...topic,summary:answer};
   const item={question:topic.question,answer,sources:savedSources};
   const actions=node('div',undefined,'answer-actions');
   const copy=node('button','复制回答'), save=node('button','收藏回答');
