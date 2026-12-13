@@ -1,3 +1,4 @@
+import {queryTags,tagWeight} from '../static/evidence-tags.mjs';
 import bytes from './public-vectors.bin';
 import aliases from '../static/aliases.json' with {type:'json'};
 import {terms,eligible} from '../static/retrieval.mjs';
@@ -11,6 +12,7 @@ export async function rankEvidence(ai, corpus, query, filters, lexicalIds) {
  const vector=candidates.flatMap(value=>[value,value?.[0],value?.[0]?.embedding,value?.[0]?.values]).find(value=>Array.isArray(value) && value.length===dimensions && value.every(Number.isFinite));
  if (!vector) throw Error('Invalid embedding layout: '+JSON.stringify(candidates.map(v=>[typeof v,v?.length,Object.keys(v?.[0]||{}).slice(0,4),Object.keys(v||{}).slice(0,4)])));
  const found = terms(query,aliases);
+ const intent=queryTags(query);
  const dense = [];
  for (const [i,h] of corpus.chunks.entries()) {
   if (!eligible(h,filters,found,aliases)) continue;
@@ -20,7 +22,7 @@ export async function rankEvidence(ai, corpus, query, filters, lexicalIds) {
    dot+=value*vector[j]; norm+=value*value;
   }
   const score=dot/Math.sqrt(norm);
-  if(score>=0.36) dense.push({h,score});
+  if(score>=0.36) dense.push({h,score:score*tagWeight(h,intent)});
  }
  dense.sort((a,b)=>b.score-a.score);
  const scores = new Map();
@@ -29,6 +31,7 @@ export async function rankEvidence(ai, corpus, query, filters, lexicalIds) {
  }
  const byId=new Map(corpus.chunks.map(h=>[h.chunk_id,h]));
  const chosen=[], documents=new Set();
+ for(const [id,score] of scores)scores.set(id,score*tagWeight(byId.get(id),intent));
  for(const [id] of [...scores].sort((a,b)=>b[1]-a[1])) {
   const h=byId.get(id);
   if (!h || !eligible(h,filters,found,aliases)) continue;

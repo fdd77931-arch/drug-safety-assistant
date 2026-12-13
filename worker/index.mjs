@@ -27,6 +27,8 @@ export default {async fetch(request,env){
  if(path!=='/ask'||request.method!=='POST')return json({detail:'接口不存在。'},404);
  if(!provider)return json({detail:'回答服务尚未配置。'},503);
  let p,raw;try{const body=await request.text();if(body.length>10000)throw Error('请求过长。');raw=JSON.parse(body);p=validateRequest(raw,corpus)}catch(e){return json({detail:e instanceof SyntaxError?'请求格式错误。':e.message},422)}
+ const blocked=new Set(corpus.chunks.filter(h=>h.metadata.tags?.excluded).map(h=>h.chunk_id));
+ p.chunk_ids=p.chunk_ids.filter(id=>!blocked.has(id));
  const hybrid=raw.hybrid===true && typeof raw.retrieval_question==='string' && raw.retrieval_question.trim();
  if(!hybrid&&!p.chunk_ids.length&&!p.allow_model_knowledge)return json(await generate(p.question,[],false,()=>{}));
  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(request.headers.get('CF-Connecting-IP')||'unknown'));

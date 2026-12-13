@@ -42,3 +42,5 @@
 Worker 默认使用已配置的 DeepSeek。切换百炼时，在服务端设置 `MODEL_PROVIDER=bailian`、`BAILIAN_BASE_URL`（百炼工作空间的 OpenAI 兼容 HTTPS Base URL）和 `BAILIAN_MODEL`（该空间可用并支持 JSON 对象输出的模型 ID）。在 Worker 的 Secret 管理入口设置 `BAILIAN_API_KEY`，再测试已配置额度、有效引文和上游错误。百炼模式仍使用站内语料检索、原始引文校验和同一调用额度。
 
 公开安全知识库由 38 篇开放文献与 2 份美国药品说明书节选组成。新增来源为 DailyMed 的 TAGRISSO（5.1）和 RINVOQ / RINVOQ LQ（黑框警告），仅展示已核对的片段，原标签链接随来源显示。
+
+问答片段的自动标签保存在 `metadata.tags`。更新公开语料后运行 `node scripts/tag-corpus.mjs` 可重建标签。药物与不良事件来自正文中的别名匹配，研究类型来自标题，眼部、肺部和心脏主题来自正文。未识别的字段保留空数组。检索排除已识别的声明和致谢章节，根据问题所问的研究类型、主题和方法或结果章节调整排名。标签不代表医学审核或证据等级。

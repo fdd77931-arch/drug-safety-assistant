@@ -1,3 +1,4 @@
+import {queryTags,tagWeight} from './evidence-tags.mjs';
 const DEFAULT_DRUGS = {
  semaglutide:['司美格鲁肽','semaglutide','ozempic','wegovy'],
  pembrolizumab:['帕博利珠单抗','pembrolizumab','keytruda'],
@@ -20,6 +21,7 @@ export function terms(question,aliases) {
 export function eligible(h,request,found,aliases) {
  const m=h.metadata,text=h.text,scope=(m.title||'')+' '+text;
  if ((text.match(/10\.\d{4,9}\//g)||[]).length>=3 || (text.match(/\b\d+(?:\.\d+)?\/\d+(?:\.\d+)?\b/g)||[]).length>=8) return false;
+ if (m.tags?.excluded)return false;
  if (/^references?$/i.test(m.section||'')) return false;
  if(request.category && !m.drug_category?.includes(request.category))return false;
  if((request.year_from || request.year_to) && !m.year)return false;
@@ -44,13 +46,14 @@ export class BrowserSearch {
  }
  query(request) {
   const start=performance.now(),found=terms(request.question,this.aliases);
+  const intent=queryTags(request.question);
   const expansion=[...found.drugs,...found.events.flatMap(k=>[k,...this.aliases.events[k].filter(a=>!/[\u4e00-\u9fff]/.test(a))])].join(' ');
   const ts=[...new Set(words(request.question+' '+expansion))],ranked=[];
   for(const d of this.docs) {
    if(!eligible(d.h,request,found,this.aliases))continue;
    let score=0;
    for(const t of ts){const tf=d.freq.get(t)||0;if(!tf)continue;const df=this.df.get(t)||0,idf=Math.log(1+(this.docs.length-df+.5)/(df+.5));score+=idf*tf*2.5/(tf+1.5*(.25+.75*d.length/this.avg))}
-   if(score>0)ranked.push({...d.h,retrieval_score:score});
+   if(score>0)ranked.push({...d.h,retrieval_score:score*tagWeight(d.h,intent)});
   }
   ranked.sort((a,b)=>b.retrieval_score-a.retrieval_score);
   const results=[],seen=new Set();
